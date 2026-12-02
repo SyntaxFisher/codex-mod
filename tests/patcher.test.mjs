@@ -257,6 +257,14 @@ describe("extractProviderIcon", () => {
     assert.equal(extractProviderIcon(new Map([["a.js", signIn], ["b.js", icons(body)]])), body);
   });
 
+  test("joins a body that the build splits into an array", () => {
+    const parts = ['<path d="M3 13.5h1" fill="currentColor"/> ', '<path d="M4 2h8Z" fill="currentColor"/>'];
+    const split = Buffer.from(
+      `{},x2lX(e,t,n){let r=(0,n("Bl13").a)({name:"some-icon-16",canvas:{width:16},body:[${parts.map((part) => `'${part}'`).join(",")}]})}`,
+    );
+    assert.equal(extractProviderIcon(new Map([["a.js", signIn], ["b.js", split]])), parts.join("").trim());
+  });
+
   test("refuses markup other than plain paths", () => {
     for (const body of ['<path d="M0 0" onload="alert(1)"/>', '<path d="M0 0"/><script>alert(1)</script>']) {
       assert.equal(extractProviderIcon(new Map([["a.js", signIn], ["b.js", icons(body)]])), null);

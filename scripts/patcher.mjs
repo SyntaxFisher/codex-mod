@@ -777,8 +777,9 @@ function writeAnchorLabels(archive, chunks, cacheDir) {
 /** The markup inside the `<svg>` of Codex's provider icon, or null.
  *
  * The button renders the icon from an `asset` it imports; the imported
- * module defines the icon with its markup as `body`. Only plain paths are
- * accepted, since the page inserts the markup as is. */
+ * module defines the icon with its markup as `body`, a string or an array of
+ * strings that Codex joins. Only plain paths are accepted, since the page
+ * inserts the markup as is. */
 export function extractProviderIcon(chunks) {
   const texts = [...chunks.values()].map((data) => data.toString("utf8"));
   const iconModule = (() => {
@@ -807,7 +808,8 @@ export function extractProviderIcon(chunks) {
     if (definition == null) {
       continue;
     }
-    const body = /body:'([^']*)'/.exec(text.slice(definition.index, definition.index + 4000))?.[1]?.trim();
+    const literal = /body:(?:'([^']*)'|\[((?:'[^']*',?)+)\])/.exec(text.slice(definition.index, definition.index + 4000));
+    const body = (literal?.[1] ?? literal?.[2]?.match(/'[^']*'/g).map((part) => part.slice(1, -1)).join(""))?.trim();
     if (body != null && body !== "" && body.replace(ICON_PATH_RE, "").trim() === "") {
       return body;
     }
