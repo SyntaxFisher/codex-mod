@@ -4579,9 +4579,14 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
         "flex min-w-0 flex-1 flex-col gap-0.5 group-data-[density=compact]/settings:leading-4.5 " +
         "[[data-settings-panel]_&]:gap-1 [[data-settings-panel]_&]:py-0.5 text-sm",
       label: "min-w-0 break-words text-default font-medium",
+      // Newer builds scope the inherited type size to sections outside the
+      // overview; both forms are listed since a build only ships the CSS of
+      // the one it uses.
       detail:
-        "min-w-0 text-xs leading-4 text-wrap break-words text-secondary [[data-settings-panel]_&]:[font-size:inherit] " +
-        "[[data-settings-panel]_&]:[line-height:inherit] [[data-settings-panel]_&]:font-normal",
+        "min-w-0 text-xs leading-4 text-wrap break-words text-secondary [[data-settings-panel]_&]:font-normal " +
+        "[[data-settings-panel]_&]:[font-size:inherit] [[data-settings-panel]_&]:[line-height:inherit] " +
+        "[[data-settings-panel]_&]:not-in-data-[typography=overview]:[font-size:inherit] " +
+        "[[data-settings-panel]_&]:not-in-data-[typography=overview]:[line-height:inherit]",
       controls: "flex max-w-full items-center justify-end gap-2 shrink-0 min-w-[min(--spacing(40),40cqw)] empty:min-w-0",
     };
 
