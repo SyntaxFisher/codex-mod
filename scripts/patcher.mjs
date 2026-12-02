@@ -1,6 +1,7 @@
 // Builds the patched renderer bundles the host serves over the DevTools
 // protocol. The installed application is never modified: the bundles are
-// read from app.asar through its header and patched into a cache directory.
+// read from Codex's archives through their headers and patched into a cache
+// directory.
 // The only bundle write left is restoring an app.asar that a release before
 // 2.0.0 patched in place.
 import { spawnSync } from "node:child_process";
@@ -46,6 +47,10 @@ const MEMBER = String.raw`${IDENT}(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*`;
 // patched.
 export const RENDERER_ROOT = "webview";
 export const RENDERER_ASSETS = "webview/assets";
+// Codex loads the renderer from a `webview.asar` next to `app.asar` when the
+// bundle ships one, and from `app.asar` itself otherwise. The build stays
+// identified by the `app.asar` header, which the integrity check covers.
+const RENDERER_ARCHIVE = "webview.asar";
 const MAIN_BUILD = ".vite/build";
 const MODULE_HEADER_RE =
   /[{,]"?([A-Za-z0-9_$]+)"?(?::\(function)?\(([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*),([A-Za-z_$][\w$]*)\)\{/g;
@@ -285,6 +290,12 @@ export class Asar {
       fs.closeSync(handle);
     }
     return files;
+  }
+
+  /** The archive holding the renderer that Codex loads alongside this one. */
+  renderer() {
+    const webview = path.join(path.dirname(this.path), RENDERER_ARCHIVE);
+    return fs.statSync(webview, { throwIfNoEntry: false })?.isFile() ? new Asar(webview) : this;
   }
 
   packageVersion() {
@@ -722,15 +733,15 @@ export function extractAnchorLabels(files) {
 }
 
 /** The files that can hold translations: the catalogs and the renderer chunks. */
-function localeFiles(archive, chunks = archive.tree(RENDERER_ASSETS, ".js", RENDERER_ROOT)) {
-  return new Map([...archive.tree(RENDERER_LOCALES, LOCALE_SUFFIX, RENDERER_ROOT), ...chunks]);
+function localeFiles(renderer, chunks = renderer.tree(RENDERER_ASSETS, ".js", RENDERER_ROOT)) {
+  return new Map([...renderer.tree(RENDERER_LOCALES, LOCALE_SUFFIX, RENDERER_ROOT), ...chunks]);
 }
 
 /** Every label of `messageIds` in a Codex build: each locale's translation and the default message. */
 export function messageLabels(asar, messageIds) {
-  const archive = new Asar(asar);
-  const chunks = archive.tree(RENDERER_ASSETS, ".js", RENDERER_ROOT);
-  const labels = extractMessageLabels(localeFiles(archive, chunks), messageIds);
+  const renderer = new Asar(asar).renderer();
+  const chunks = renderer.tree(RENDERER_ASSETS, ".js", RENDERER_ROOT);
+  const labels = extractMessageLabels(localeFiles(renderer, chunks), messageIds);
   for (const data of chunks.values()) {
     const text = data.toString("utf8");
     for (const id of messageIds) {
@@ -750,7 +761,7 @@ export function messageLabels(asar, messageIds) {
 
 /** Write the anchor labels next to the cache; report whether any locale had them. */
 function writeAnchorLabels(archive, chunks, cacheDir) {
-  const labels = extractAnchorLabels(localeFiles(archive, chunks));
+  const labels = extractAnchorLabels(localeFiles(archive.renderer(), chunks));
   if (!Object.values(labels).some((list) => list.length > 0)) {
     log("no locale catalogs found; the switcher matches the English labels only");
     return false;
@@ -902,7 +913,7 @@ export function buildRendererCache(asar, cacheDir) {
     return;
   }
 
-  let files = archive.tree(RENDERER_ASSETS, ".js", RENDERER_ROOT);
+  let files = archive.renderer().tree(RENDERER_ASSETS, ".js", RENDERER_ROOT);
   if (files.size === 0) {
     throw new Error("no Codex renderer chunks were found");
   }

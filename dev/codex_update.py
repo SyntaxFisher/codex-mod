@@ -95,7 +95,13 @@ def stop_agent(label: str) -> None:
 
 
 def renderer_chunks(asar: Path) -> dict[str, bytes]:
-    """The renderer chunks packed into ``asar``, read through the archive header."""
+    """The renderer chunks of the build ``asar`` belongs to, read through the archive header.
+
+    Codex loads them from a ``webview.asar`` next to ``app.asar`` when the bundle ships one.
+    """
+    webview = asar.with_name("webview.asar")
+    if webview.is_file():
+        asar = webview
     with asar.open("rb") as handle:
         pickle_size = int.from_bytes(handle.read(8)[4:8], "little")
         pickle = handle.read(pickle_size)

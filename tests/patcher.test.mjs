@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, test } from "node:test";
 import { gzipSync } from "node:zlib";
 
 import {
+  Asar,
   Bundle,
   FOOTER_LABEL_RE,
   PROFILE_RESTART_DISPATCH_RE,
@@ -20,6 +24,61 @@ import {
   switchesAccountsNatively,
   tagAnchorSites,
 } from "../scripts/patcher.mjs";
+
+/** Write an Electron archive holding `files`, keyed by their paths. */
+function writeAsar(file, files) {
+  const header = { files: {} };
+  const data = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const parts = name.split("/");
+    let node = header;
+    for (const part of parts.slice(0, -1)) {
+      node = node.files[part] ??= { files: {} };
+    }
+    const content = Buffer.from(text);
+    node.files[parts.at(-1)] = { size: content.length, offset: String(offset) };
+    data.push(content);
+    offset += content.length;
+  }
+  const json = Buffer.from(JSON.stringify(header));
+  const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4);
+  json.copy(padded);
+  const pickle = Buffer.alloc(8 + padded.length);
+  pickle.writeUInt32LE(4 + padded.length, 0);
+  pickle.writeUInt32LE(json.length, 4);
+  padded.copy(pickle, 8);
+  const sizes = Buffer.alloc(8);
+  sizes.writeUInt32LE(4, 0);
+  sizes.writeUInt32LE(pickle.length, 4);
+  fs.writeFileSync(file, Buffer.concat([sizes, pickle, ...data]));
+}
+
+describe("archives", () => {
+  const resources = () => fs.mkdtempSync(path.join(os.tmpdir(), "codex-mod-asar-"));
+
+  test("the renderer is read from app.asar when the bundle has no webview.asar", () => {
+    const directory = resources();
+    writeAsar(path.join(directory, "app.asar"), { "webview/assets/a.js": "inside", "package.json": "{}" });
+    const renderer = new Asar(path.join(directory, "app.asar")).renderer();
+    assert.deepEqual([...renderer.tree("webview/assets", ".js", "webview")].map(([n, d]) => [n, `${d}`]), [
+      ["assets/a.js", "inside"],
+    ]);
+    fs.rmSync(directory, { recursive: true });
+  });
+
+  test("the renderer is read from the webview.asar next to app.asar", () => {
+    const directory = resources();
+    writeAsar(path.join(directory, "app.asar"), { "package.json": "{}" });
+    writeAsar(path.join(directory, "webview.asar"), { "webview/assets/a.js": "beside" });
+    const app = new Asar(path.join(directory, "app.asar"));
+    const renderer = app.renderer();
+    assert.equal(renderer.path, path.join(directory, "webview.asar"));
+    assert.equal(`${renderer.read("webview/assets/a.js")}`, "beside");
+    assert.notEqual(renderer.headerSha256, app.headerSha256);
+    fs.rmSync(directory, { recursive: true });
+  });
+});
 
 describe("provider history", () => {
   function history(quote) {
