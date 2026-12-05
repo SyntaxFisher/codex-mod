@@ -4327,6 +4327,13 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
       return document.querySelector("nav.sidebar-navigation");
     }
 
+    // Codex's navigation groups: a title followed by the list of entries.
+    function navGroups(nav) {
+      return [...nav.querySelectorAll(".group\\/nav-list")]
+        .map((list) => list.parentElement)
+        .filter((group) => group.id !== navSectionId && group.children[1]?.matches(".group\\/nav-list"));
+    }
+
     // Codex's own entries; the back entry, which Codex only shows without the
     // app rail, is a link.
     function codexEntries(nav) {
@@ -4365,8 +4372,7 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
     // The navigation group and entry, cloned from Codex's last group and one
     // of its entries that is not current.
     function createNavSection(nav) {
-      const groups = [...nav.querySelectorAll(".group\\/nav-section")];
-      const lastGroup = groups.at(-1);
+      const lastGroup = navGroups(nav).at(-1);
       const template = codexEntries(nav).findLast((entry) => entry.getAttribute("aria-current") !== "page");
       if (lastGroup == null || template == null || lastGroup.children.length < 2) {
         return null;
@@ -4983,7 +4989,7 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
       if (group != null) {
         group.style.display = shown ? "" : "none";
       }
-      const lastGroup = [...nav.querySelectorAll(".group\\/nav-section")].filter((node) => node.id !== navSectionId).at(-1);
+      const lastGroup = navGroups(nav).at(-1);
       if (lastGroup == null) {
         return;
       }
