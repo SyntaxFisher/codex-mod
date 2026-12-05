@@ -58,11 +58,12 @@ const MODULE_HEADER_RE =
 // `null` lists the threads of the active provider only, `[]` those of every
 // provider. The recent threads request goes either straight to
 // `sendRequest("thread/list", ...)` or through a `listThreads` callback that
-// forwards its params to it; the archived threads are streamed page by page
-// from `thread/list`.
+// forwards its params to it, given as a variable or inline; Codex may pick
+// `[]` for local hosts itself and keep `null` for cloud hosts. The archived
+// threads are streamed page by page from `thread/list`.
 const ALL_PROVIDER_NULL_RE = /modelProviders:null/g;
 const RECENT_PROVIDER_WIDE_RE =
-  /modelProviders:\[\],archived:!1,[^;]{0,200}?(?:sendRequest\((["`])thread\/list\1,|=await [\w$]+\([\w$]+,)[^;]{0,120}source:(["`])recent_threads\2/;
+  /(?:modelProviders:\[\],archived:!1,[^;]{0,200}?(?:sendRequest\((["`])thread\/list\1,|=await [\w$]+\([\w$]+,)|=await [\w$]+\(\{[^{};]{0,120}?modelProviders:(?:[\w$]+\?null:)?\[\],archived:!1,[^{};]{0,200}\},)[^;]{0,120}source:(["`])recent_threads\2/;
 const ARCHIVED_PROVIDER_WIDE_RE =
   /sendRequest\((["`])thread\/list\1,\{archived:!0,[^{}]{0,160}?modelProviders:\[\]/;
 
@@ -123,8 +124,14 @@ export const FOOTER_LABEL_RE = new RegExp(
 const FOOTER_BUTTON_RE = new RegExp(
   String.raw`\(0,${IDENT}\.jsxs?\)\((?:"button"|${IDENT}),\{(?=[^{}]{0,400}"aria-label":${IDENT},)`,
 );
-const SIGN_IN_BUTTON_RE = new RegExp(String.raw`\(0,${IDENT}\.jsxs\)\("button",\{`);
-const SIGN_IN_ALTERNATIVE_BUTTON_RE = new RegExp(String.raw`\(0,${IDENT}\.jsx\)\("button",\{`);
+// A `<button>` or Codex's Button component, which passes its props through;
+// the click handler tells it apart from the message element it wraps.
+const SIGN_IN_BUTTON_RE = new RegExp(
+  String.raw`\(0,${IDENT}\.jsxs\)\((?:"button"|${MEMBER}),\{(?=[^{}]{0,400}onClick:)`,
+);
+const SIGN_IN_ALTERNATIVE_BUTTON_RE = new RegExp(
+  String.raw`\(0,${IDENT}\.jsx\)\((?:"button"|${MEMBER}),\{(?=[^{}]{0,400}onClick:)`,
+);
 
 // The message ids behind the buttons the host attaches to. Their labels are
 // collected from every locale catalog Codex ships, so the switcher recognizes

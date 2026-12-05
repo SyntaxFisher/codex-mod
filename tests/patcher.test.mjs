@@ -108,6 +108,16 @@ describe("provider history", () => {
     assert.ok(!bundle.text.includes("modelProviders:null"));
   });
 
+  test("recent requests with inline params that pick providers per host are recognized", () => {
+    const bundle = new Bundle("assets/app.js",
+      'async function ii(e,t,{isCloudHost:r}){let s=async(i,s)=>{let o=await e({limit:s,cursor:i,' +
+      'modelProviders:r?null:[],archived:!1,useStateDbOnly:!0},{source:"recent_threads"});return o}}' +
+      'async function*a(i,n){let e=await i.sendRequest("thread/list",{archived:!0,cursor:n,modelProviders:null})}');
+    assert.ok(patchProviderHistory([bundle]));
+    assert.ok(bundle.text.includes("modelProviders:r?null:[]"));
+    assert.ok(bundle.text.includes("archived:!0,cursor:n,modelProviders:[]"));
+  });
+
   test("both request paths must be recognized", () => {
     const bundle = history('"');
     bundle.text = bundle.text.replace("archived:!0", "archived:x");
@@ -191,6 +201,15 @@ describe("sign-in screen", () => {
     const tags = [...bundle.text.matchAll(/"data-codex-mod-anchor":"([^"]+)"/g)].map((match) => match[1]);
     assert.deepEqual(tags, ["sign-in-other-account", "sign-in", "sign-in-alternative"]);
     assert.ok(bundle.text.includes('(0,l.jsx)("button",{"data-codex-mod-anchor":"sign-in-other-account",className:"flex h-[46px]'));
+  });
+
+  test("buttons rendered through Codex's Button component are tagged", () => {
+    const text = SIGN_IN.replace(/\("button",\{className:"[^"]*",type:"button",/g, "(v.$,{...tu,");
+    const bundle = new Bundle("assets/async/2.js", text);
+    assert.deepEqual(tagAnchorSites([bundle]), ["profile-menu"]);
+    const tags = [...bundle.text.matchAll(/"data-codex-mod-anchor":"([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(tags, ["sign-in-other-account", "sign-in", "sign-in-alternative"]);
+    assert.ok(bundle.text.includes('(0,l.jsx)(v.$,{"data-codex-mod-anchor":"sign-in-other-account",...tu,'));
   });
 
   test("the onboarding override is published through the root scope", () => {
