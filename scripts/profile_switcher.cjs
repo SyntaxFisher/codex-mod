@@ -4329,9 +4329,10 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
 
     // Codex's navigation groups: a title followed by the list of entries.
     function navGroups(nav) {
-      return [...nav.querySelectorAll(".group\\/nav-list")]
-        .map((list) => list.parentElement)
-        .filter((group) => group.id !== navSectionId && group.children[1]?.matches(".group\\/nav-list"));
+      const lists = new Set(codexEntries(nav).map((entry) => entry.parentElement));
+      return [...lists]
+        .map((list) => list?.parentElement)
+        .filter((group, index, groups) => group != null && groups.indexOf(group) === index && lists.has(group.children[1]));
     }
 
     // Codex's own entries; the back entry, which Codex only shows without the
