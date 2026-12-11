@@ -4429,7 +4429,15 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
       const page = codex.cloneNode(false);
       page.id = pageId;
       page.style.display = "";
-      const header = [...codex.children].find((child) => child.querySelector("h1") != null);
+      // A column wrapping both the header and the section list, such as the
+      // one setting the content width, is copied around them.
+      let source = codex;
+      let column = page;
+      while (source.children.length === 1 && source.firstElementChild.querySelector("h1") != null) {
+        source = source.firstElementChild;
+        column = column.appendChild(source.cloneNode(false));
+      }
+      const header = [...source.children].find((child) => child.querySelector("h1") != null);
       if (header != null) {
         const headerCopy = header.cloneNode(true);
         const h1 = headerCopy.querySelector("h1");
@@ -4444,18 +4452,19 @@ function settingsSectionScript(version, describe, browserLogin, updates, officeB
         for (const node of [...rest, ...headerCopy.querySelectorAll("[class*='actions'] > *, [class*='navigation']")]) {
           node?.remove();
         }
-        page.append(headerCopy);
+        column.append(headerCopy);
       }
       // The wrappers from the body down to the one holding Codex's section
       // list carry the scrolling and the content width.
-      let body = [...codex.children].find((child) => child !== header) ?? null;
-      let container = page;
+      const sectionList = "[class*='settings-section-gap']";
+      let body = [...source.children].find((child) => child !== header && !child.matches(sectionList)) ?? null;
+      let container = column;
       while (body != null) {
         const copy = body.cloneNode(false);
         container.append(copy);
         container = copy;
         const child = body.children.length === 1 ? body.firstElementChild : null;
-        body = child == null || child.matches("[class*='settings-section-gap']") ? null : child;
+        body = child == null || child.matches(sectionList) ? null : child;
       }
       const list = document.createElement("div");
       list.className = "flex flex-col gap-[var(--settings-section-gap,--spacing(10))]";

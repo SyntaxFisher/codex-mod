@@ -67,12 +67,15 @@ const RECENT_PROVIDER_WIDE_RE =
 const ARCHIVED_PROVIDER_WIDE_RE =
   /sendRequest\((["`])thread\/list\1,\{archived:!0,[^{}]{0,160}?modelProviders:\[\]/;
 
-// The app-server restart the root error boundary dispatches, at module scope
-// of a module every window loads at startup. The bridges that need other
-// modules are published next to it.
+// The app-server restart the root error boundary requests, at module scope
+// of a module every window loads at startup: a message to the host, or a
+// call of the restart helper over the app-server lifecycle. The bridges that
+// need other modules are published next to it.
+const PROFILE_RESTART_NEEDLE = 'intent:"restart",errorMessage:null})}';
 export const PROFILE_RESTART_DISPATCH_RE = new RegExp(
-  String.raw`function ${IDENT}\((${IDENT})\)\{(${MEMBER})\.dispatchMessage\(` +
-    String.raw`"codex-app-server-restart",\{hostId:\1,intent:"restart",errorMessage:null\}\)\}`,
+  String.raw`function ${IDENT}\((${IDENT})\)\{` +
+    String.raw`(${MEMBER}\.dispatchMessage\("codex-app-server-restart",|\(0,${MEMBER}\)\()` +
+    String.raw`\{hostId:\1,intent:"restart",errorMessage:null\}\)\}`,
 );
 const REQUIRE_BRIDGE = "globalThis.__codexRequire??=";
 
@@ -410,7 +413,7 @@ export function patchProviderHistory(bundles) {
  * Publishes `__webpack_require__` alongside, from the same startup module,
  * for the bridges that open modules by id. */
 export function injectProfileRestartBridge(bundles) {
-  for (const bundle of codeBundles(bundles, '"codex-app-server-restart"')) {
+  for (const bundle of codeBundles(bundles, PROFILE_RESTART_NEEDLE)) {
     const match = PROFILE_RESTART_DISPATCH_RE.exec(bundle.text);
     if (match == null) {
       continue;
@@ -419,13 +422,11 @@ export function injectProfileRestartBridge(bundles) {
     if (require == null) {
       continue;
     }
-    const bridge = match[2];
+    const restart = match[2];
     const end = match.index + match[0].length;
     const injection =
       `;${REQUIRE_BRIDGE}${require};` +
-      "globalThis.__codexProfileRestart=()=>{" +
-      `${bridge}.dispatchMessage("codex-app-server-restart",` +
-      '{hostId:"local",intent:"restart"});return!0};';
+      `globalThis.__codexProfileRestart=()=>{${restart}{hostId:"local",intent:"restart"});return!0};`;
     bundle.text = bundle.text.slice(0, end) + injection + bundle.text.slice(end);
     bundle.invalidate();
     return true;

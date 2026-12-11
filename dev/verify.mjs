@@ -714,7 +714,9 @@ async function scenarioSettings(run) {
         return {
           present: s != null,
           visible: __verify.visible(s),
-          onlyPageShown: page != null && [...page.parentElement.children].filter((c) => __verify.visible(c)).length === 1,
+          onlyPageShown: page != null && [...page.parentElement.children].every(
+            (c) => c === page || !__verify.visible(c) || c.querySelector("h1, [class*='settings-section-gap']") == null,
+          ),
           navActive: nav?.getAttribute("aria-current") === "page" && codexCurrent === 0,
           layout: (() => {
             const ours = ${SETTINGS_PAGE_GEOMETRY}(page);
@@ -748,8 +750,9 @@ async function scenarioSettings(run) {
     await run.screenshot("5-settings");
   }
   // Settings open in a dialog that Escape closes, or as a page that the Home
-  // destination of the sidebar rail or, on older builds, Codex's back button
-  // in the toolbar leaves, so the next scenario starts where this one did.
+  // destination of the sidebar rail, the back link atop the settings
+  // navigation without the rail or, on older builds, Codex's back button in
+  // the toolbar leaves, so the next scenario starts where this one did.
   await run.escape();
   let left = await run.waitFor('document.querySelector("nav.sidebar-navigation") == null', 3000);
   if (!left && (await run.page.evaluate('document.querySelector("nav.sidebar-navigation")?.closest("[role=dialog]") == null'))) {
@@ -757,6 +760,10 @@ async function scenarioSettings(run) {
       const home = document.querySelector('[data-sidebar-destination="builtin:home"]');
       if (__verify.visible(home) && __verify.uncovered(home)) {
         return __verify.center(home);
+      }
+      const back = document.querySelector("nav.sidebar-navigation [role=link]");
+      if (__verify.visible(back) && __verify.uncovered(back)) {
+        return __verify.center(back);
       }
       const buttons = [...document.querySelectorAll("button")].filter((b) => {
         const r = b.getBoundingClientRect();

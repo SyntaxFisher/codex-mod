@@ -174,6 +174,20 @@ describe("bundles", () => {
     assert.ok(text.includes("globalThis.__codexScope=(0,a.gh)(j.u)"));
   });
 
+  test("the restart bridge also calls Codex's restart helper", () => {
+    const chunk = CHUNK.replace(
+      'tH.O1.dispatchMessage("codex-app-server-restart",{hostId:e,',
+      "(0,tH.LX)({hostId:e,",
+    );
+    const bundles = [new Bundle("assets/async/1.js", chunk)];
+    assert.ok(injectProfileRestartBridge(bundles));
+    assert.ok(
+      bundles[0].text.includes(
+        'globalThis.__codexRequire??=r;globalThis.__codexProfileRestart=()=>{(0,tH.LX)({hostId:"local",intent:"restart"});return!0};',
+      ),
+    );
+  });
+
   test("module factories written as function properties are recognized", () => {
     const chunk = CHUNK.replace("aB1(e,t,n){", "aB1:(function(e,t,n){").replace("Cd2(e,t,r){", "Cd2:(function(e,t,r){");
     const bundle = new Bundle("assets/async/1.js", chunk);
