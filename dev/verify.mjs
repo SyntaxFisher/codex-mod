@@ -267,6 +267,34 @@ class Run {
     await this.page.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   }
 
+  // Codex's profile menu opens on press and grows by a row or two in the
+  // next frames while still anchored at its first top edge, briefly covering
+  // the button with its last item, Log out. A menu item fires on release
+  // even without a press on it, so the release waits until the menu settles.
+  // A dialog that is still closing can take the menu down with it; the
+  // button is then pressed once more.
+  async openProfileMenu() {
+    const point = await this.page.evaluate("__verify.center(__verify.profileButton())");
+    if (point == null) return null;
+    await this.move(point);
+    await sleep(250);
+    const [x, y] = point;
+    const geometry = `JSON.stringify(__verify.menus().map((m) => __verify.rect(m)))`;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await this.page.call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+      let last = null;
+      for (let stable = 0, deadline = Date.now() + 3000; stable < 3 && Date.now() < deadline; ) {
+        await sleep(100);
+        const current = await this.page.evaluate(geometry);
+        stable = current !== "[]" && current === last ? stable + 1 : 0;
+        last = current;
+      }
+      await this.page.call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+      if (await this.page.evaluate("__verify.menus().length > 0")) break;
+    }
+    return point;
+  }
+
   async wheel(point, deltaY) {
     const [x, y] = point;
     await this.page.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });
@@ -348,10 +376,9 @@ async function probeInjection(run) {
 }
 
 async function scenarioProfileMenu(run) {
-  const button = await run.page.evaluate("__verify.center(__verify.profileButton())");
+  const button = await run.openProfileMenu();
   run.check("ui.profileButton", button != null, "required");
   if (button == null) return {};
-  await run.click(button);
   const opened = await run.waitFor("__verify.menus().length > 0");
   run.check("ui.profileMenuOpens", opened, "required");
   await sleep(400);
@@ -674,9 +701,7 @@ const SETTINGS_PAGE_GEOMETRY = `((page) => {
 })`;
 
 async function scenarioSettings(run) {
-  const button = await run.page.evaluate("__verify.center(__verify.profileButton())");
-  if (button == null) return null;
-  await run.click(button);
+  if ((await run.openProfileMenu()) == null) return null;
   await run.waitFor("__verify.menus().length > 0");
   await sleep(300);
   const item = await run.page.evaluate(`(() => {
