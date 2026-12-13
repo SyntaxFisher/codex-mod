@@ -522,13 +522,16 @@ export function injectOnboardingOverrideBridge(bundles) {
     if (module == null) {
       continue;
     }
-    const exports = bundle.text.indexOf(",{},{", match.index);
-    const name =
-      exports < 0
-        ? null
-        : new RegExp(String.raw`[{,]([A-Za-z_$][\w$]*):${escapeRegExp(match[1])}(?=[,}])`).exec(
-            bundle.text.slice(exports + 4, exports + 4000),
-          )?.[1];
+    const end = bundle.moduleHeaders().find(([start]) => start > match.index)?.[0];
+    const body = bundle.text.slice(match.index, end);
+    // Rspack puts getter exports before the object of direct exports.
+    const direct = /\.d\([\w$]+,\{[^{}]*\},(?=\{)/.exec(body);
+    if (direct == null) {
+      continue;
+    }
+    const name = new RegExp(String.raw`[{,]([A-Za-z_$][\w$]*):${escapeRegExp(match[1])}(?=[,}])`).exec(
+      body.slice(direct.index + direct[0].length),
+    )?.[1];
     if (name == null) {
       continue;
     }

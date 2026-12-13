@@ -231,10 +231,17 @@ describe("sign-in screen", () => {
       '"codex-app-server-restart",{hostId:e,intent:"restart",errorMessage:null})}}';
     const atoms = 'bdDz:(function(e,t,n){var o=n("Nwp9");let d=(0,o.m3)("electron:onboarding-override","auto"),' +
       'c=(0,o.m3)("electron:onboarding-welcome-pending",!1);n.d(t,{},{$T:c,_m:d,pi:c})})';
-    const bundles = [new Bundle("assets/async/1.js", `{${host},${atoms}}`)];
-    assert.ok(injectProfileRestartBridge(bundles));
-    assert.ok(injectOnboardingOverrideBridge(bundles));
-    assert.ok(bundles[0].text.includes('let a=r("bdDz")._m;'));
+    const next = 'Next(e,t,n){let d=n("Other");n.d(t,{},{wrong:d})}';
+    for (const getters of ["{}", "{other:()=>o.value}"]) {
+      const module = atoms.replace("{}", getters);
+      const bundles = [new Bundle("assets/async/1.js", `{${host},${module},${next}}`)];
+      assert.ok(injectProfileRestartBridge(bundles));
+      assert.ok(injectOnboardingOverrideBridge(bundles));
+      assert.ok(bundles[0].text.includes('let a=r("bdDz")._m;'));
+    }
+    const missing = new Bundle("assets/async/1.js", `{${host},${atoms.replace("_m:d,", "")},${next}}`);
+    assert.ok(injectProfileRestartBridge([missing]));
+    assert.equal(injectOnboardingOverrideBridge([missing]), false);
   });
 
   test("Codex's updater is published through the module its update button uses", () => {
