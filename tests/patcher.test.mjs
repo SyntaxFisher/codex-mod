@@ -174,6 +174,27 @@ describe("bundles", () => {
     assert.ok(text.includes("globalThis.__codexScope=(0,a.gh)(j.u)"));
   });
 
+  test("bridges resolve direct calls and getter exports", () => {
+    const chunk = CHUNK.replace("(0,p.qf)", "p.qf").replace(
+      'tH.O1.dispatchMessage("codex-app-server-restart",',
+      "tH.restart(",
+    );
+    const scope = "function E(e){let t=(0,c.c)(4),{children:n}=e,o=a.g(j.u),l=1;o.get(nt.Dj).forEach(dr)}";
+    const atoms = 'A(e,t,n){var a=n("Store");let d=a.m("electron:onboarding-override","auto");n.d(t,{_:()=>d})}';
+    const button = 'B(e,t,n){var b=n("Services");b.appServices.appUpdates?.installUpdate(Date.now())}';
+    const bundle = new Bundle("assets/async/1.js", chunk + scope + `var modules={${atoms},${button}}`);
+    assert.ok(injectProfileRestartBridge([bundle]));
+    assert.ok(captureRootScope([bundle]));
+    assert.ok(injectUsageResetsBridge([bundle]));
+    assert.ok(injectOnboardingOverrideBridge([bundle]));
+    assert.ok(injectCodexUpdatesBridge([bundle]));
+    assert.ok(bundle.text.includes('tH.restart({hostId:"local",intent:"restart"})'));
+    assert.ok(bundle.text.includes("globalThis.__codexScope=a.g(j.u)"));
+    assert.ok(bundle.text.includes('(0,r("X6Vn").qf)(t,r("jn9r").w,'));
+    assert.ok(bundle.text.includes('let a=r("A")._;'));
+    assert.ok(bundle.text.includes('globalThis.__codexRequire?.("Services").appServices'));
+  });
+
   test("the restart bridge also calls Codex's restart helper", () => {
     const chunk = CHUNK.replace(
       'tH.O1.dispatchMessage("codex-app-server-restart",{hostId:e,',

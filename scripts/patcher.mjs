@@ -39,6 +39,9 @@ const IDENT = String.raw`(?<![A-Za-z0-9_$])[A-Za-z_$][A-Za-z0-9_$]*`;
 // A dotted reference such as `x.O1`, the shape module imports take.
 const MEMBER = String.raw`${IDENT}(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*`;
 
+// Rspack emits imported calls as either m.f(...) or (0,m.f)(...).
+const IMPORTED_FUNCTION = String.raw`(?:\(0,${IDENT}\.${IDENT}\)|${IDENT}\.${IDENT})`;
+
 // Codex renders from rspack chunks: ES modules under webview/assets whose
 // `__webpack_modules__` object maps module ids to factories, written either
 // as methods `id(e,t,n){...}` or as properties `id:(function(e,t,n){...})`,
@@ -74,7 +77,7 @@ const ARCHIVED_PROVIDER_WIDE_RE =
 const PROFILE_RESTART_NEEDLE = 'intent:"restart",errorMessage:null})}';
 export const PROFILE_RESTART_DISPATCH_RE = new RegExp(
   String.raw`function ${IDENT}\((${IDENT})\)\{` +
-    String.raw`(${MEMBER}\.dispatchMessage\("codex-app-server-restart",|\(0,${MEMBER}\)\()` +
+    String.raw`(${MEMBER}\.dispatchMessage\("codex-app-server-restart",|${IMPORTED_FUNCTION}\()` +
     String.raw`\{hostId:\1,intent:"restart",errorMessage:null\}\)\}`,
 );
 const REQUIRE_BRIDGE = "globalThis.__codexRequire??=";
@@ -89,7 +92,7 @@ const APP_SERVER_CLIENT_SITE_RE = new RegExp(
 // The usage-reset modal as the rate-limit banner opens it. The bridge opens it
 // through the same opener and modal modules with the window's root scope.
 export const USAGE_RESETS_MODAL_RE = new RegExp(
-  String.raw`\(0,(${IDENT})\.(${IDENT})\)\(${IDENT},(${IDENT})\.(${IDENT}),\{initialAvailableCount:` +
+  String.raw`(${IMPORTED_FUNCTION})\(${IDENT},(${IDENT})\.(${IDENT}),\{initialAvailableCount:` +
     String.raw`${IDENT}\.rate_limit_reset_credits\?\.available_count\?\?0,isRateLimitReached:!0,`,
 );
 
@@ -105,7 +108,7 @@ const USAGE_SNAPSHOT_SITE_RE = new RegExp(
 // route. The usage resets bridge opens its modal through that scope.
 export const ROOT_SCOPE_SITE_RE = new RegExp(
   String.raw`(function ${IDENT}\(${IDENT}\)\{let (?:${IDENT},)*${IDENT}=\(0,${IDENT}\.c\)\(\d+\),` +
-    String.raw`\{children:${IDENT}\}=${IDENT},(${IDENT})=)(\(0,${IDENT}\.${IDENT}\)\(${IDENT}\.${IDENT}\))` +
+    String.raw`\{children:${IDENT}\}=${IDENT},(${IDENT})=)(${IMPORTED_FUNCTION}\(${IDENT}\.${IDENT}\))` +
     String.raw`(?=,.{0,600}?\2\.get\(${IDENT}\.${IDENT}\)\.forEach\(${IDENT}\))`,
   "g",
 );
@@ -159,12 +162,12 @@ const ICON_PATH_RE = /<path(?:\s+(?:d|fill|fill-rule|clip-rule)="[^"<>]*")+\s*\/
 // "login" value shows the sign-in screen without touching the login. The
 // verification uses it to check the saved accounts on the sign-in screen.
 const ONBOARDING_OVERRIDE_SITE_RE = new RegExp(
-  String.raw`(${IDENT})=\(0,${IDENT}\.${IDENT}\)\("electron:onboarding-override",`,
+  String.raw`(${IDENT})=${IMPORTED_FUNCTION}\("electron:onboarding-override",`,
 );
 
 // Codex's own update button installs an update through the app services' RPC
 // stub for the desktop updater.
-const APP_UPDATES_SITE_RE = new RegExp(String.raw`(${IDENT})\.appServices\.appUpdates\?\.installUpdate\(\)`);
+const APP_UPDATES_SITE_RE = new RegExp(String.raw`(${IDENT})\.appServices\.appUpdates\?\.installUpdate\((?:Date\.now\(\))?\)`);
 
 // Each locale is a gzipped JSON array of messages, `<locale>.keys.<keys>.<hash>`,
 // aligned with the array of message ids in `keys.<keys>`.
@@ -490,8 +493,9 @@ export function injectUsageResetsBridge(bundles) {
     if (match == null) {
       continue;
     }
-    const opener = bundle.importId(match.index, match[1]);
-    const modal = bundle.importId(match.index, match[3]);
+    const [variable, method] = match[1].replace(/^\(0,|\)$/g, "").split(".");
+    const opener = bundle.importId(match.index, variable);
+    const modal = bundle.importId(match.index, match[2]);
     if (opener == null || modal == null) {
       continue;
     }
@@ -499,7 +503,7 @@ export function injectUsageResetsBridge(bundles) {
       host,
       "globalThis.__codexOpenUsageResets=e=>{let t=globalThis.__codexScope," +
         "r=globalThis.__codexRequire;if(t==null||r==null)return;" +
-        `(0,r(${JSON.stringify(opener)}).${match[2]})(t,r(${JSON.stringify(modal)}).${match[4]},` +
+        `(0,r(${JSON.stringify(opener)}).${method})(t,r(${JSON.stringify(modal)}).${match[3]},` +
         "{defaultResetCreditsOpen:!0,initialAvailableCount:e??0,isRateLimitReached:!1})};",
     );
     return true;
@@ -524,13 +528,13 @@ export function injectOnboardingOverrideBridge(bundles) {
     }
     const end = bundle.moduleHeaders().find(([start]) => start > match.index)?.[0];
     const body = bundle.text.slice(match.index, end);
-    // Rspack puts getter exports before the object of direct exports.
-    const direct = /\.d\([\w$]+,\{[^{}]*\},(?=\{)/.exec(body);
-    if (direct == null) {
+    // The atom may be exported by a getter or in the following direct exports.
+    const exports = /\.d\([\w$]+,(?=\{)/.exec(body);
+    if (exports == null) {
       continue;
     }
-    const name = new RegExp(String.raw`[{,]([A-Za-z_$][\w$]*):${escapeRegExp(match[1])}(?=[,}])`).exec(
-      body.slice(direct.index + direct[0].length),
+    const name = new RegExp(String.raw`[{,]([A-Za-z_$][\w$]*):(?:\(\)=>)?${escapeRegExp(match[1])}(?=[,}])`).exec(
+      body.slice(exports.index + exports[0].length),
     )?.[1];
     if (name == null) {
       continue;
@@ -554,7 +558,7 @@ export function injectCodexUpdatesBridge(bundles) {
   if (host == null) {
     return false;
   }
-  for (const bundle of codeBundles(bundles, "appServices.appUpdates?.installUpdate()")) {
+  for (const bundle of codeBundles(bundles, "appServices.appUpdates?.installUpdate(")) {
     const match = APP_UPDATES_SITE_RE.exec(bundle.text);
     const module = match == null ? null : bundle.importId(match.index, match[1]);
     if (module == null) {
