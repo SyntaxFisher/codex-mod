@@ -405,8 +405,15 @@ async function scenarioProfileMenu(run) {
   run.check("ui.headerRow", header != null, "required");
   if (header == null) return {};
 
-  await run.move(header.center);
-  await sleep(1200);
+  // The optional usage row can move the bottom-anchored menu during hover.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await run.move(header.center);
+    await sleep(1200);
+    const center = await run.page.evaluate("__verify.center(__verify.header())");
+    if (center == null) throw new Error("Profile header disappeared during hover");
+    if (center.every((value, i) => value === header.center[i])) break;
+    header.center = center;
+  }
   await run.screenshot("2-header-hover");
   const hover = await run.page.evaluate(`(() => {
     const menus = __verify.menus();
@@ -418,7 +425,9 @@ async function scenarioProfileMenu(run) {
     };
   })()`);
 
-  await run.click(header.center);
+  const target = await run.page.evaluate("__verify.center(__verify.header())");
+  if (target == null) throw new Error("Profile header disappeared before click");
+  await run.click(target);
   await sleep(900);
   await run.screenshot("3-header-click");
   const click = await run.page.evaluate(`(() => {
