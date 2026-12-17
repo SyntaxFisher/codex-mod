@@ -115,8 +115,16 @@ export const ROOT_SCOPE_SITE_RE = new RegExp(
 
 // react-intl's provider render, the one place every translated label passes
 // through. Publishing the live intl object lets the host resolve labels by
-// message id instead of matching English text.
-const INTL_PROVIDER_SITE_RE = /(\{value:)this\.state\.intl(\}(?=.{0,200}displayName="IntlProvider"))/gs;
+// message id instead of matching English text. The provider is a class or a
+// function component that keeps the object `createIntl` returns in a ref. The
+// embedded widgets bundle their own copy with `createIntl` inlined, which does
+// not match: its messages must not replace the app's.
+const INTL_PROVIDER_SITE_RE = new RegExp(
+  String.raw`((?:createElement\(${MEMBER},|=${IDENT}\(${IDENT},${IDENT}\.current\)\),${IDENT}\(${IDENT}\.current\),` +
+    String.raw`\(0,${IDENT}\.jsx\)\(${IDENT},)\{value:)(this\.state\.intl|${IDENT}\.current)` +
+    String.raw`(?=[,}].{0,400}?displayName="IntlProvider")`,
+  "gs",
+);
 
 // The buttons the host attaches to, tagged so the switcher finds them by the
 // attribute rather than by their translated label. Each entry names the
@@ -607,7 +615,7 @@ export function injectIntlBridge(bundles) {
     bundles,
     'displayName="IntlProvider"',
     INTL_PROVIDER_SITE_RE,
-    "$1(globalThis.__codexIntl=this.state.intl)$2",
+    "$1(globalThis.__codexIntl=$2)",
   );
 }
 

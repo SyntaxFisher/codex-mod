@@ -17,6 +17,7 @@ import {
   extractMessageLabels,
   extractProviderIcon,
   injectCodexUpdatesBridge,
+  injectIntlBridge,
   injectOnboardingOverrideBridge,
   injectProfileRestartBridge,
   injectUsageResetsBridge,
@@ -193,6 +194,23 @@ describe("bundles", () => {
     assert.ok(bundle.text.includes('(0,r("X6Vn").qf)(t,r("jn9r").w,'));
     assert.ok(bundle.text.includes('let a=r("A")._;'));
     assert.ok(bundle.text.includes('globalThis.__codexRequire?.("Services").appServices'));
+  });
+
+  test("the intl bridge publishes the app's provider in either shape but not the widgets' copy", () => {
+    const published = (text) => {
+      const bundle = new Bundle("assets/async/1.js", text);
+      return injectIntlBridge([bundle]) ? bundle.text : null;
+    };
+    const component =
+      "t.prototype.render=function(){return h(this.state.intl),a.createElement(l.K,{value:this.state.intl},this.props.children)}," +
+      't.displayName="IntlProvider"';
+    assert.ok(published(component).includes("{value:(globalThis.__codexIntl=this.state.intl)},this.props.children"));
+    const render = "c(n.current),(0,s.jsx)(m,{value:n.current,children:e.children})}";
+    const name = 'M.displayName="MemoizedFormattedMessage",T.displayName="IntlProvider"';
+    const shared = `function T(e){return i.current&&f(i.current,h)||(i.current=h,n.current=C(h,r.current)),${render}${name}`;
+    assert.ok(published(shared).includes("{value:(globalThis.__codexIntl=n.current),children:e.children}"));
+    const inlined = `function T(e){return i.current=h,n.current=((e,t)=>({...o,$t:p.bind(null,e,t)}))(h,r.current)),${render}${name}`;
+    assert.equal(published(inlined), null);
   });
 
   test("the restart bridge also calls Codex's restart helper", () => {
