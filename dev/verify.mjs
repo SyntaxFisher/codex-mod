@@ -108,6 +108,9 @@ class Page {
         this.events.push(message);
       }
     });
+    // Codex closes its menus when its window loses the focus, which any other
+    // app on the Mac can take during a run.
+    await this.call("Emulation.setFocusEmulationEnabled", { enabled: true }, 3000);
   }
 
   call(method, params = {}, timeoutMs = 10000) {
