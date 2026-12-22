@@ -8,8 +8,8 @@ repository: archived builds, downloads, reports, screenshots and videos.
     check [--trigger]  compare the appcast and the installed build; with
                        --trigger, start the agent task in a new T3 thread
     install            download, verify and install the newest release
-    verify             test the installed build with and without the mod, with
-                       the mod in English and in German
+    verify             test the installed build stock and with the checkout's
+                       mod, the latter in English and in German
     compat             test the checkout on every retained build, with the
                        patcher and live in English and in German, and set
                        CODEX_MINIMUM_VERSION to the oldest build from which on
@@ -671,8 +671,11 @@ def command_verify() -> int:
     diff = build_diff(previous)
     log("live runs")
     was_running = codex_running()
-    runs = live_runs(out)
-    if not was_running:
+    with checkout_host():
+        runs = live_runs(out)
+    if was_running:
+        start_codex_with_mod()
+    else:
         quit_codex()
     native_changed = None
     if previous_report is not None:
