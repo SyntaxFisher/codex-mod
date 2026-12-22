@@ -42,6 +42,9 @@ const MEMBER = String.raw`${IDENT}(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*`;
 // Rspack emits imported calls as either m.f(...) or (0,m.f)(...).
 const IMPORTED_FUNCTION = String.raw`(?:\(0,${IDENT}\.${IDENT}\)|${IDENT}\.${IDENT})`;
 
+// The directives Codex's compiler leaves at the top of a function body.
+const DIRECTIVES = String.raw`(?:"use [^"]{1,60}";)*`;
+
 // Codex renders from rspack chunks: ES modules under webview/assets whose
 // `__webpack_modules__` object maps module ids to factories, written either
 // as methods `id(e,t,n){...}` or as properties `id:(function(e,t,n){...})`,
@@ -93,13 +96,13 @@ const APP_SERVER_CLIENT_SITE_RE = new RegExp(
 // through the same opener and modal modules with the window's root scope.
 export const USAGE_RESETS_MODAL_RE = new RegExp(
   String.raw`(${IMPORTED_FUNCTION})\(${IDENT},(${IDENT})\.(${IDENT}),\{initialAvailableCount:` +
-    String.raw`${IDENT}\.rate_limit_reset_credits\?\.available_count\?\?0,isRateLimitReached:!0,`,
+    String.raw`${IDENT}\??\.rate_limit_reset_credits\?\.available_count\?\?0,isRateLimitReached:!0,`,
 );
 
 // Both the usage fetch and the usage stream hand each parsed response to the
 // rate-limit banner updater, so the bridge sits at the top of that function.
 const USAGE_SNAPSHOT_SITE_RE = new RegExp(
-  String.raw`(function ${IDENT}\(${IDENT},(${IDENT})\)\{)(?=let (${IDENT})=\2\.account_id\|\|\2\.user_id;` +
+  String.raw`(function ${IDENT}\(${IDENT},(${IDENT})\)\{${DIRECTIVES})(?=let (${IDENT})=\2\.account_id\|\|\2\.user_id;` +
     String.raw`if\(null==\3\)return;let ${IDENT}=\2\.rate_limit_upsell)`,
   "g",
 );
@@ -134,6 +137,10 @@ const INTL_PROVIDER_SITE_RE = new RegExp(
 const ANCHOR_ATTRIBUTE = "data-codex-mod-anchor";
 export const FOOTER_LABEL_RE = new RegExp(
   String.raw`(${IDENT})\?${IDENT}\.formatMessage\(\{id:"codex\.profileFooter\.openProfileMenu"`,
+);
+// A footer that takes the label from the hook building its props.
+const FOOTER_PROPS_RE = new RegExp(
+  String.raw`(?<![\w$])hasProfileMenu:(${IDENT}),[^{}]{0,800}?(?<![\w$])footerAriaLabel:${IDENT}[^{}]{0,400}\}=`,
 );
 const FOOTER_BUTTON_RE = new RegExp(
   String.raw`\(0,${IDENT}\.jsxs?\)\((?:"button"|${IDENT}),\{(?=[^{}]{0,400}"aria-label":${IDENT},)`,
@@ -650,10 +657,11 @@ export function tagAnchorSites(bundles) {
   for (const bundle of bundles) {
     let text = bundle.text;
     const footerId = text.indexOf('id:"codex.profileFooter.openProfileMenu"');
-    const footer =
+    const labelled =
       footerId >= 0
         ? matchesBetween(text, FOOTER_LABEL_RE, Math.max(0, footerId - 300), footerId + 80).next().value
         : null;
+    const footer = text.includes("footerAriaLabel:") ? FOOTER_PROPS_RE.exec(text) : labelled;
     if (footer != null) {
       const condition = footer[1];
       apply(

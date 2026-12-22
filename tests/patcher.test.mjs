@@ -20,6 +20,7 @@ import {
   injectIntlBridge,
   injectOnboardingOverrideBridge,
   injectProfileRestartBridge,
+  injectRateLimitStatusBridge,
   injectUsageResetsBridge,
   patchProviderHistory,
   switchesAccountsNatively,
@@ -142,6 +143,44 @@ describe("matching", () => {
       ),
       null,
     );
+    assert.notEqual(
+      USAGE_RESETS_MODAL_RE.exec(
+        "p.q(s,x.w,{initialAvailableCount:u?.rate_limit_reset_credits?.available_count??0,isRateLimitReached:!0,",
+      ),
+      null,
+    );
+  });
+
+  test("the usage report follows the compiler's directives", () => {
+    const body = "let n=t.account_id||t.user_id;if(null==n)return;let r=t.rate_limit_upsell}";
+    for (const directives of ["", '"use forget";', '"use strict";"use owl ic1:12";']) {
+      const bundle = new Bundle("assets/async/1.js", `function f(e,t){${directives}${body}`);
+      assert.ok(injectRateLimitStatusBridge([bundle]));
+      assert.equal(bundle.text, `function f(e,t){${directives}globalThis.__codexReportRateLimits?.(t);${body}`);
+    }
+  });
+
+  test("the profile button is tagged with its label built in place or by a hook", () => {
+    const label = (condition) =>
+      `u=${condition}?a.formatMessage({id:"codex.profileFooter.openProfileMenu",defaultMessage:"Open profile menu"}):` +
+      'a.formatMessage({id:"codex.profileFooter.openSettings",defaultMessage:"Open settings"})';
+    const button = (name) => `b=(0,r.jsxs)(sl,{className:m,"aria-label":${name},onClick:g,children:[y]})`;
+    const tagged = (bundle, condition) =>
+      bundle.text.includes(`(0,r.jsxs)(sl,{"data-codex-mod-anchor":${condition}?"profile-menu":"settings",className:m,`);
+    const missing = (bundles) => tagAnchorSites(bundles).includes("profile-menu");
+
+    const inline = new Bundle("assets/async/1.js", `${label("x")};${button("u")}`);
+    assert.equal(missing([inline]), false);
+    assert.ok(tagged(inline, "x"));
+
+    const hook = new Bundle("assets/async/1.js", `${label("o")};p={hasProfileMenu:o,accountName:s,footerAriaLabel:u};return p`);
+    const footer = new Bundle(
+      "assets/async/2.js",
+      `let{hasProfileMenu:X,accountName:n,footerAriaLabel:ep,canShowSignedOutSettings:ef}=h.B(e);${button("ep")}`,
+    );
+    assert.equal(missing([hook, footer]), false);
+    assert.ok(tagged(footer, "X"));
+    assert.equal(hook.changed, false);
   });
 });
 
